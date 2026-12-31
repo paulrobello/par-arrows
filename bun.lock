@@ -6,7 +6,7 @@
       "name": "par-arrows",
       "dependencies": {
         "@fontsource-variable/manrope": "5.3.0",
-        "@paulrobello/game-saves": "git+https://github.com/paulrobello/par-game-saves.git#8547126fa381a00ec72257114fddaa354ea28fcc",
+        "@paulrobello/game-saves": "git+https://github.com/paulrobello/par-game-saves.git#4c833c561a01a748585e3eb9755848fc7464a8f5",
         "three": "0.186.0",
       },
       "devDependencies": {
@@ -101,7 +101,7 @@
 
     "@oxc-project/types": ["@oxc-project/types@0.149.0", "", {}, "sha512-Efcc+iF0j3Bf67YjEqIqWXbX5XddXoK/Mw4K1/JuXwRCZ8N16VR7iT23nlCc9XrveFVh/E5Rqs2StT0V8v9LdA=="],
 
-    "@paulrobello/game-saves": ["@paulrobello/game-saves@github:paulrobello/par-game-saves#8547126", {}, "paulrobello-par-game-saves-8547126", "sha512-CSf7rKvr44c3nrdMjB98DhY5TFNnW3c6B46tjdSYbuvEr7u8Qs8bTtabczuoW+n2az+Xv32yjqbQFR2fQYzOQg=="],
+    "@paulrobello/game-saves": ["@paulrobello/game-saves@github:paulrobello/par-game-saves#4c833c5", {}, "paulrobello-par-game-saves-4c833c5", "sha512-raPAylPd+/J8e9Os5iXL4pIaYe6jZylslUD4ePTXe7Ucvy9hbODEOR7FfWeJCxXAv/rd+5O965jvrPLreBiMAQ=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.2.8", "", { "os": "android", "cpu": "arm" }, "sha512-tN5aztYkKCte4i5SIrrz5yK/HMjEuCqCSCJa418jOV8tZ1cBY3YF2otxB1ktPxzsLA1BeTqwapK0bfjxNvHJVw=="],
 

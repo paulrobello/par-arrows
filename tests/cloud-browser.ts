@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 
-import { campaignRow, savedRow } from "./powerup-browser-fixtures";
+import { generateLevel, GENERATOR_VERSION } from "../src/content/procedural";
+import {
+  applyMove,
+  createGameState,
+  simulateMove,
+} from "../src/core/game-state";
+import { solveLevelTargets } from "../src/core/validation";
+import { activate, campaignRow, savedRow } from "./powerup-browser-fixtures";
 import { LEVELS, waitForReady } from "./runtime-fixtures";
 
 const DB_ORIGIN = "https://saves.example.test";
@@ -119,10 +126,174 @@ async function mockCloud(
   return json(route, { results: [{ id: remote.value?._id ?? "save-1" }] });
 }
 
+/** Reproduce iPhone sign-in focus loss and a cloud response arriving mid-move. */
+async function assertCloudActivationAndRapidPlay(
+  browser: Browser,
+  url: string,
+): Promise<void> {
+  const cloud: { value: RemoteSave | null } = { value: null };
+  const stats = {
+    requests: 0,
+    mutations: 0,
+    failDelete: false,
+    offline: false,
+  };
+  const account: Account = { signedIn: false, denied: false };
+  const context = await browser.newContext({
+    viewport: { width: 440, height: 956 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const level = generateLevel(46);
+  await context.addInitScript(
+    (row) => {
+      if (!localStorage.getItem("par-arrows:campaign:v1"))
+        localStorage.setItem("par-arrows:campaign:v1", row);
+      if (!localStorage.getItem("par-arrows:settings:v1"))
+        localStorage.setItem(
+          "par-arrows:settings:v1",
+          JSON.stringify({
+            tutorialSeenLevels: [
+              1, 5, 11, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60,
+            ],
+            installPromptDismissed: true,
+          }),
+        );
+      Reflect.set(window, "cloudTestFocused", true);
+      Object.defineProperty(document, "hasFocus", {
+        value: () => Reflect.get(window, "cloudTestFocused") === true,
+      });
+    },
+    JSON.stringify({
+      ...JSON.parse(campaignRow(level)),
+      generatorVersion: GENERATOR_VERSION,
+    }),
+  );
+  const page = await context.newPage();
+  let holdUpload = false;
+  let intercepted = false;
+  let releaseUpload = () => {};
+  const gate = new Promise<void>((resolve) => {
+    releaseUpload = resolve;
+  });
+  async function until(
+    predicate: () => boolean | Promise<boolean>,
+    label: string,
+  ) {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      if (await predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.fail(label);
+  }
+  try {
+    await context.route("**/*", async (route) => {
+      const target = new URL(route.request().url());
+      if (target.origin === DB_ORIGIN && target.pathname === "/auth/state") {
+        await page.evaluate(() =>
+          Reflect.set(window, "cloudTestFocused", false),
+        );
+      }
+      if (
+        holdUpload &&
+        target.origin === DB_ORIGIN &&
+        target.pathname === "/api/mutate"
+      ) {
+        holdUpload = false;
+        intercepted = true;
+        await gate;
+      }
+      await mockCloud(route, new URL(url).origin, account, cloud, stats);
+    });
+    await page.goto(url);
+    await waitForReady(page);
+    await page.click("#settings-button");
+    await page.locator('[data-cloud="signin"]').click();
+    await page
+      .getByText(/Signed in to Google.*cloud save not set up yet/)
+      .waitFor({ timeout: 5000 });
+    assert.equal(cloud.value, null);
+    assert.equal(stats.mutations, 0);
+    assert.equal(await page.getByText(/Last saved/).count(), 0);
+    await page.bringToFront();
+    await page.evaluate(() => Reflect.set(window, "cloudTestFocused", true));
+    await page.locator('[data-cloud="sync"]').click();
+    await page.getByText(/No cloud save yet/).waitFor();
+    assert.equal(
+      stats.mutations,
+      0,
+      "first upload still requires explicit choice",
+    );
+    await page.locator('[data-cloud="local"]').click();
+    await page.getByText(/Last saved/).waitFor();
+    assert.equal(JSON.parse(cloud.value!.payload).value.currentLevelId, 46);
+    await page.click("#settings-button");
+    await page.clock.install({ time: new Date("2026-12-31T12:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-31T13:00:00Z"));
+    const [first, second] = solveLevelTargets(level) ?? [];
+    assert.ok(first && second);
+    let expected = createGameState(level);
+    holdUpload = true;
+    await activate(page, first.arrowId, first.endpoint);
+    expected = applyMove(
+      level,
+      expected,
+      simulateMove(level, expected, first.arrowId, first.endpoint),
+    );
+    await page.clock.runFor(1000);
+    await until(() => intercepted, "first gameplay upload was not dispatched");
+    await activate(page, second.arrowId, second.endpoint, false);
+    expected = applyMove(
+      level,
+      expected,
+      simulateMove(level, expected, second.arrowId, second.endpoint),
+    );
+    releaseUpload();
+    await until(
+      () => cloud.value?.revision === 2,
+      "first gameplay upload not committed",
+    );
+    await until(
+      async () =>
+        await page.evaluate(() => {
+          const key = Object.keys(localStorage).find((k) =>
+            k.startsWith("par-arrows:cloud:v1:"),
+          );
+          return (
+            !!key &&
+            JSON.parse(localStorage.getItem(key) ?? "{}").revision === 2
+          );
+        }),
+      "mid-move upload was not acknowledged",
+    );
+    await page.evaluate(() => window.advanceTime?.(10000));
+    await page.clock.runFor(2000);
+    await until(
+      () => cloud.value?.revision === 3,
+      "newer local move never reached the cloud",
+    );
+    assert.deepEqual(JSON.parse(cloud.value!.payload).value.state, expected);
+    assert.deepEqual((await savedRow(page)).state, expected);
+    assert.equal(
+      Number(await page.locator("#arrows-label").textContent()),
+      expected.remainingIds.length,
+    );
+    await page.click("#settings-button");
+    await page.getByText(/Linked to Google/).waitFor();
+    console.log(
+      "PASS cloud activation after focus loss and rapid-play upload acknowledgement",
+    );
+  } finally {
+    releaseUpload();
+    await context.close();
+  }
+}
+
 export async function assertCloudSaves(
   browser: Browser,
   url: string,
 ): Promise<void> {
+  await assertCloudActivationAndRapidPlay(browser, url);
   const cloud: { value: RemoteSave | null } = { value: null };
   const stats = {
     requests: 0,

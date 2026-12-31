@@ -193,8 +193,13 @@ export function setupCloud(
           prompt ? "[data-cloud=cancel]" : "[data-cloud=logout]",
         )
         ?.focus();
-    } else if (command === "signin") void saves.signIn();
-    else if (command === "keep" || command === "retry") void saves.signOut();
+    } else if (command === "signin") {
+      void saves.signIn().finally(() => {
+        // The OAuth popup can finish while this game is inactive. Check
+        // again when idle rather than leaving a signed-in but unlinked save.
+        if (saves.connected && !saves.updatedAt) saved();
+      });
+    } else if (command === "keep" || command === "retry") void saves.signOut();
     else if (command === "confirm-delete")
       void saves.signOut({ deleteCloud: true });
     else if (command === "preview") void saves.preview();
@@ -251,7 +256,10 @@ export function setupCloud(
     toggle(open) {
       prompt = undefined;
       if (!open) saves.cancelPreview();
-      if (open) render();
+      if (open) {
+        render();
+        if (saves.connected && !saves.updatedAt) saved();
+      }
     },
     dispose() {
       events.abort();

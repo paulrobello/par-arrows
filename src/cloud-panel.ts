@@ -116,16 +116,22 @@ export function renderCloudPanel(
   section.replaceChildren();
   text(section, "h3", "Cloud saves");
   if (email && saves.connected) text(section, "bdi", email, "cloud-account");
+  const hasCloudSave =
+    typeof saves.updatedAt === "number" &&
+    Number.isFinite(saves.updatedAt) &&
+    saves.updatedAt > 0;
   const status = text(
     section,
     "p",
     saves.status === "conflict" && !saves.other
       ? "No cloud save yet. Upload this campaign to start syncing."
-      : messages[saves.status],
+      : saves.status === "ready" && !hasCloudSave
+        ? "Signed in to Google, but cloud save not set up yet. Tap Sync now, then confirm which progress to keep."
+        : messages[saves.status],
     "cloud-status",
   );
   status.setAttribute("role", "status");
-  if (saves.status === "ready" && saves.updatedAt)
+  if (saves.status === "ready" && hasCloudSave && saves.updatedAt)
     status.append(
       document.createTextNode(` · Last saved ${date(saves.updatedAt)}`),
     );
