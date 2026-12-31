@@ -121,6 +121,9 @@ button {
 
 .app-shell {
   position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
   overflow: hidden;
   background: var(--shell-background);
@@ -496,15 +499,15 @@ button {
 }
 
 .control-dock {
-  position: absolute;
-  bottom: max(1rem, env(safe-area-inset-bottom));
-  left: 50%;
+  position: relative;
+  grid-row: 2;
+  justify-self: center;
+  margin-bottom: max(1rem, env(safe-area-inset-bottom));
   display: flex;
   align-items: stretch;
   padding: 0.32rem;
   border-radius: 1rem;
   background: var(--dock-background);
-  transform: translateX(-50%);
 }
 
 .delete-selection {
@@ -699,11 +702,12 @@ input:focus-visible {
 
 .settings-panel {
   position: absolute;
+  grid-row: 1 / 2;
   z-index: 4;
-  right: 1.4rem;
-  bottom: 6.2rem;
+  right: max(1.4rem, env(safe-area-inset-right));
+  bottom: 0.75rem;
   width: min(17rem, calc(100vw - 2.8rem));
-  max-height: calc(100% - 7rem - env(safe-area-inset-top));
+  max-height: calc(100% - 1.5rem - env(safe-area-inset-top));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.9rem;
@@ -964,10 +968,6 @@ input:focus-visible {
   .gesture-help {
     bottom: 8.2rem;
   }
-  .settings-panel {
-    bottom: 8.2rem;
-    max-height: calc(100% - 9rem - env(safe-area-inset-top));
-  }
   .tutorial-card {
     bottom: 10.4rem;
   }
@@ -1032,10 +1032,9 @@ input:focus-visible {
     padding: 0.25rem 0.5rem;
   }
   .control-dock {
-    right: max(0.6rem, env(safe-area-inset-right));
-    bottom: max(0.5rem, env(safe-area-inset-bottom));
-    left: auto;
-    transform: none;
+    justify-self: end;
+    margin-right: max(0.6rem, env(safe-area-inset-right));
+    margin-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
   .dock-button {
     min-width: 2.85rem;

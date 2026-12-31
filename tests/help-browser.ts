@@ -93,6 +93,35 @@ export async function assertMechanicsGuide(
     await page.screenshot({ path: `${output}/help/03-enlarged.png` });
     await page.locator("#mechanics-dialog-close").click();
     assert.equal(await page.locator("#mechanics-dialog[open]").count(), 0);
+    if (browser.browserType().name() === "chromium") {
+      const session = await context.newCDPSession(page);
+      const toggle = page.locator("#settings-button");
+      for (const [width, height, top, bottom] of [
+        [375, 812, 59, 34],
+        [812, 375, 0, 21],
+        [320, 690, 0, 0],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await session.send("Emulation.setSafeAreaInsetsOverride", {
+          insets: { top, bottom },
+        });
+        const panel = page.locator("#settings-panel");
+        await panel.evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+        const box = await panel.boundingBox();
+        const dock = await page.locator(".control-dock").boundingBox();
+        assert.ok(box && dock);
+        assert.ok(
+          box.y >= top && box.y + box.height + 8 <= dock.y,
+          `Settings must clear the entire dock at ${width}px (gap ${dock.y - box.y - box.height}px)`,
+        );
+        await toggle.click();
+        assert.equal(await panel.isVisible(), false);
+        await toggle.click();
+        assert.equal(await panel.isVisible(), true);
+      }
+    }
     console.log("PASS settings mechanics guide");
   } finally {
     await context.close();
