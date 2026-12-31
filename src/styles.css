@@ -218,39 +218,54 @@ button {
 }
 
 .status-chip {
-  padding: 0.58rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12rem;
+  min-width: 6rem;
+  padding: 0.38rem 0.78rem;
   border-radius: 1rem;
   background: var(--panel-background-muted);
-  font-size: 0.74rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.status-chip strong {
+  color: var(--page-text);
+  font-size: 1.8rem;
   font-weight: 800;
-  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.arrows-caption {
+  color: var(--muted-text);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-.separator {
-  margin: 0 0.3rem;
-  color: var(--accent);
+.power-up-help {
+  margin-top: 0.85rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--divider);
 }
 
-.coin-balance,
-.hint-help {
-  display: block;
-  margin-top: 0.15rem;
-  font-size: 0.6rem;
-  letter-spacing: 0;
-  text-transform: none;
+.power-up-help h3 {
+  margin: 0;
+  font-size: 0.82rem;
 }
+
+.power-up-help .hint-help {
+  margin: 0.22rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
 .hint-help[hidden] {
   display: none;
-}
-
-.coin-balance {
-  color: var(--page-text);
-}
-
-.hint-help {
-  color: var(--muted-text);
-  font-size: 0.55rem;
 }
 
 .dock-button .hint-price {
@@ -574,7 +589,8 @@ button {
 }
 .level-picker {
   display: grid;
-  gap: 0.14rem;
+  grid-template-columns: auto auto;
+  gap: 0.14rem 0.4rem;
   padding: 0.25rem 0.55rem;
   border-left: 1px solid var(--divider);
 }
@@ -585,7 +601,16 @@ button {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.level-picker .coin-balance {
+  justify-self: end;
+  color: var(--page-text);
+  font-size: 0.7rem;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
 .level-picker div {
+  grid-column: 1 / -1;
   display: flex;
   gap: 0.25rem;
 }
@@ -925,9 +950,11 @@ input:focus-visible {
     height: 1.5rem;
   }
   .status-chip {
-    display: block;
-    padding: 0.45rem 0.52rem;
-    font-size: 0.56rem;
+    min-width: 0;
+    padding: 0.32rem 0.52rem;
+  }
+  .status-chip strong {
+    font-size: 1.65rem;
   }
   .tutorial-card {
     top: auto;
@@ -961,6 +988,15 @@ input:focus-visible {
     justify-content: center;
     border-left: 0;
     border-top: 1px solid var(--divider);
+  }
+  .control-dock .level-picker div {
+    order: 1;
+  }
+  .control-dock .level-picker .coin-balance {
+    order: 2;
+    margin-left: auto;
+    padding-left: 0.45rem;
+    border-left: 1px solid var(--divider);
   }
   .delete-selection {
     bottom: 8rem;
@@ -1025,8 +1061,11 @@ input:focus-visible {
     font-size: 0.9rem;
   }
   .status-chip {
-    padding: 0.36rem 0.5rem;
-    font-size: 0.56rem;
+    min-width: 5.25rem;
+    padding: 0.28rem 0.5rem;
+  }
+  .status-chip strong {
+    font-size: 1.55rem;
   }
   .lives {
     padding: 0.25rem 0.5rem;

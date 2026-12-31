@@ -128,7 +128,6 @@ export class ParArrowsApp {
   private readonly renderer: PuzzleRenderer;
   private readonly input: PointerInput<MoveTarget>;
   private readonly stage: HTMLElement;
-  private readonly levelLabel: HTMLElement;
   private readonly livesLabel: HTMLElement;
   private readonly arrowsLabel: HTMLElement;
   private readonly message: HTMLElement;
@@ -227,7 +226,7 @@ export class ParArrowsApp {
         <p class="wrap-intro" id="wrap-intro" hidden>Yellow edges carry arrows onto the next face. Try an arrow pointing toward the yellow line.</p>
         <header class="hud" aria-label="Puzzle status">
           <div class="brand"><span class="brand-mark">↗</span><span>Par Arrows</span></div>
-          <div class="status-chip"><span id="level-label">Cube 1</span><span class="separator">·</span><span id="arrows-label">0 arrows</span><span class="coin-balance" id="coin-balance" aria-live="polite">0 coins</span><span class="hint-help" id="hint-help"></span><span class="hint-help" id="undo-help"></span><span class="hint-help" id="delete-help"></span></div>
+          <div class="status-chip" role="status" aria-live="polite" aria-atomic="true"><strong id="arrows-label">0</strong><span class="arrows-caption">Arrows left</span></div>
           <div class="lives" aria-live="polite"><span class="lives-caption">LIVES</span><strong id="lives-label">5</strong></div>
         </header>
         <section class="game-stage" id="game-stage" aria-label="Interactive cube puzzle">
@@ -260,7 +259,7 @@ export class ParArrowsApp {
           <button class="dock-button" id="undo-button" data-action="undo" type="button" aria-label="Undo" aria-describedby="undo-price undo-help coin-balance">↶<span>Undo</span><span class="hint-price" id="undo-price">${UNDO_COST} coins</span></button>
           <button class="dock-button" id="delete-button" data-action="delete" type="button" aria-label="Delete Arrow" aria-describedby="delete-price delete-help coin-balance">⌫<span>Delete</span><span class="hint-price" id="delete-price">${DELETE_COST} coins</span></button>
           <button class="dock-button" data-action="retry" type="button">↻<span>Retry</span></button>
-          <form class="level-picker" id="level-form"><label for="level-input">Cube</label><div><input id="level-input" aria-label="Choose an unlocked cube" inputmode="numeric" min="1" step="1" type="number" /><button type="submit">Go</button></div></form>
+          <form class="level-picker" id="level-form"><label for="level-input">Cube</label><span class="coin-balance" id="coin-balance" aria-live="polite">0 coins</span><div><input id="level-input" aria-label="Choose an unlocked cube" inputmode="numeric" min="1" step="1" type="number" /><button type="submit">Go</button></div></form>
           <button class="dock-button" id="settings-button" type="button" aria-expanded="false">☼<span>Settings</span></button>
         </nav>
         <aside class="settings-panel" id="settings-panel" hidden>
@@ -269,6 +268,12 @@ export class ParArrowsApp {
           <label><input id="reduced-motion" type="checkbox" /> Reduce movement</label>
           <label>Theme<select id="theme-select"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
           <button id="install-help-button" type="button">How to install</button>
+          <section class="power-up-help" aria-label="Power-up information">
+            <h3>Power-ups</h3>
+            <p class="hint-help" id="hint-help"></p>
+            <p class="hint-help" id="undo-help"></p>
+            <p class="hint-help" id="delete-help"></p>
+          </section>
           <section id="cloud-saves" hidden></section>
           <div class="mechanics-help">
             <h3>How mechanics work</h3>
@@ -300,7 +305,6 @@ export class ParArrowsApp {
         <div class="storage-note" id="storage-note" role="status"></div>
       </main>`;
     this.stage = this.requireElement("game-stage");
-    this.levelLabel = this.requireElement("level-label");
     this.livesLabel = this.requireElement("lives-label");
     this.arrowsLabel = this.requireElement("arrows-label");
     this.message = this.requireElement("storage-note");
@@ -1372,9 +1376,10 @@ export class ParArrowsApp {
 
   private renderUi(): void {
     this.attachTutorial();
-    this.levelLabel.textContent = this.level.title;
     this.livesLabel.textContent = String(this.displayedState.lives);
-    this.arrowsLabel.textContent = `${this.displayedState.remainingIds.length} arrows`;
+    this.arrowsLabel.textContent = String(
+      this.displayedState.remainingIds.length,
+    );
     const script =
       this.tutorialRunner && !this.tutorialRunner.done
         ? this.tutorialRunner

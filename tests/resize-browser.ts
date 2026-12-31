@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import type { Browser, Page } from "playwright";
+import { createGameState, simulateMove } from "../src/core/game-state";
 import { waitForReady } from "./runtime-fixtures";
 
 interface FrameRead {
@@ -208,6 +209,101 @@ export async function assertResizeTracking(
         `gesture help (${width}px)`,
       );
     }
+
+    // The largest normal count must stay legible without any secondary
+    // wallet or instructional text in the top status card.
+    await page.evaluate(() => window.__PAR_ARROWS_TEST__?.loadLevel(100));
+    await waitForReady(page);
+    const level = await page.evaluate(() =>
+      window.__PAR_ARROWS_TEST__?.getLevel(),
+    );
+    assert.ok(level);
+    const initialCount = level.arrows.length;
+    const count = page.locator("#arrows-label");
+    const chip = page.locator(".status-chip");
+    for (const [width, height] of [
+      [320, 690],
+      [390, 844],
+      [440, 956],
+      [844, 390],
+      [1000, 700],
+      [1365, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      assert.equal(await count.innerText(), String(initialCount));
+      assert.equal(
+        (await chip.innerText()).replace(/\s+/g, " ").trim().toLowerCase(),
+        initialCount + " arrows left",
+      );
+      assert.equal(
+        await chip.locator("#coin-balance, #level-label, .hint-help").count(),
+        0,
+      );
+      assert.ok(
+        await count.evaluate(
+          (element) =>
+            Number.parseFloat(getComputedStyle(element).fontSize) >= 24,
+        ),
+      );
+      const boxes = await measureBoxes(page, [
+        ".brand",
+        ".status-chip",
+        ".lives",
+        "#coin-balance",
+        ".control-dock",
+      ]);
+      assertSeparate(
+        pickBox(boxes, ".brand"),
+        pickBox(boxes, ".status-chip"),
+        "Brand",
+        "Arrow count",
+      );
+      assertSeparate(
+        pickBox(boxes, ".status-chip"),
+        pickBox(boxes, ".lives"),
+        "Arrow count",
+        "Lives",
+      );
+      for (const selector of [
+        ".brand",
+        ".status-chip",
+        ".lives",
+        "#coin-balance",
+        ".control-dock",
+      ]) {
+        const box = pickBox(boxes, selector);
+        assert.ok(
+          box.left >= 0 &&
+            box.right <= width + 1 &&
+            box.top >= 0 &&
+            box.bottom <= height + 1,
+          selector + " must fit at " + width + "px",
+        );
+      }
+      await page.screenshot({
+        path: output + "/resize/count-" + width + ".png",
+      });
+    }
+    const clear = level.arrows.find(
+      (arrow) =>
+        simulateMove(level, createGameState(level), arrow.id).kind === "exit",
+    );
+    assert.ok(clear);
+    await page.evaluate(
+      (id) => window.__PAR_ARROWS_TEST__?.activate(id),
+      clear.id,
+    );
+    await page.evaluate(() => window.advanceTime?.(3000));
+    const remaining = JSON.parse(
+      await page.evaluate(() => window.render_game_to_text?.() ?? "{}"),
+    ).remainingIds.length;
+    assert.ok(remaining < initialCount);
+    assert.equal(await count.innerText(), String(remaining));
+    await page.locator("#settings-button").click();
+    assert.equal(await page.locator("#hint-help").isVisible(), true);
+    assert.equal(await page.locator("#undo-help").isVisible(), true);
+    assert.equal(await page.locator("#delete-help").isVisible(), true);
+    await page.locator("#settings-button").click();
 
     assert.deepEqual(errors, [], "Resize tracking must not log page errors");
   } finally {
