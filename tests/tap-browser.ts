@@ -18,6 +18,8 @@ interface TapState {
     arrowId: string;
     duration: number;
     anticipation?: number;
+    elapsed?: number;
+    speed?: number;
   } | null;
   camera: { distance: number };
   visibleProjectedArrowPositions: { id: string; x: number; y: number }[];
@@ -70,7 +72,11 @@ async function settle(page: Page): Promise<void> {
   if (moving)
     await page.evaluate(
       (total) => window.advanceTime?.(total + 1),
-      moving.duration + (moving.anticipation ?? 0),
+      Math.max(
+        0,
+        (moving.duration + (moving.anticipation ?? 0) - (moving.elapsed ?? 0)) /
+          (moving.speed ?? 1),
+      ) + 2,
     );
 }
 
@@ -361,16 +367,136 @@ export async function assertReliableTaps(
         busyResult.failedIds.length,
         otherExpected.kind === "blocked" ? 1 : 0,
       );
+      // Rapid taps before any animation frame can finish must retain every
+      // distinct intended arrow, in order, rather than overwrite the queue.
+      await resetLevel(page);
+      const burst = points
+        .filter(
+          (point) => simulateMove(level, initial, point.id).kind === "exit",
+        )
+        .slice(0, 4);
+      assert.equal(
+        burst.length,
+        4,
+        "The fixture needs four clear visible arrows",
+      );
+      for (const point of burst) {
+        await dispatch(page, "pointerdown", () =>
+          gesture.down(bounds.x + point.x, bounds.y + point.y),
+        );
+        await dispatch(page, "pointerup", () => gesture.up());
+      }
+      assert.equal((await snapshot(page)).moving?.arrowId, burst[0]?.id);
+      for (const [index, point] of burst.entries()) {
+        assert.equal(
+          (await snapshot(page)).moving?.arrowId,
+          point.id,
+          "Rapid taps must start in their original order",
+        );
+        if (index < burst.length - 1) {
+          assert.ok(
+            ((await snapshot(page)).moving?.speed ?? 1) > 1,
+            "Ordinary exit animation should catch up with the tap queue",
+          );
+        }
+        await settle(page);
+      }
+      const burstResult = await snapshot(page);
+      assert.ok(
+        burst.every((point) => !burstResult.remainingIds.includes(point.id)),
+        "Rapid taps must remove all four arrows; remaining: " +
+          burst
+            .filter((point) => burstResult.remainingIds.includes(point.id))
+            .map((point) => point.id)
+            .join(", "),
+      );
+      assert.equal(burstResult.lives, level.lives);
+
+      // Reset discards every buffered tap; nothing leaks into the new board.
+      await resetLevel(page);
+      for (const point of burst) {
+        await dispatch(page, "pointerdown", () =>
+          gesture.down(bounds.x + point.x, bounds.y + point.y),
+        );
+        await dispatch(page, "pointerup", () => gesture.up());
+      }
+      await resetLevel(page);
+      await page.evaluate(() => window.advanceTime?.(2000));
+      assert.equal(
+        (await snapshot(page)).remainingIds.length,
+        level.arrows.length,
+      );
+      assert.equal((await snapshot(page)).moving, null);
+
+      const blocked = points.find((point) => {
+        const move = simulateMove(level, initial, point.id);
+        return move.kind === "blocked" && move.route.length > 2;
+      });
+      assert.ok(blocked, "The fixture needs a nonfatal travelling collision");
+      await dispatch(page, "pointerdown", () =>
+        gesture.down(bounds.x + blocked.x, bounds.y + blocked.y),
+      );
+      await dispatch(page, "pointerup", () => gesture.up());
+      assert.equal((await snapshot(page)).moving?.arrowId, blocked.id);
+      assert.equal(
+        (await snapshot(page)).moving?.anticipation,
+        0,
+        "A nonfatal arrow must begin moving without a 240ms hold",
+      );
+      await settle(page);
+      assert.equal((await snapshot(page)).lives, level.lives - 1);
+
       await page.screenshot({
         path: `${output}/reliable-taps-${touch ? "touch" : "mouse"}.png`,
       });
       assert.deepEqual(errors, []);
       console.log(
-        `PASS ${touch ? "native touch" : "mouse"} tap jitter, drag cancellation, buffered busy taps, and graze-proof holds (${offsets.length} release offsets)`,
+        `PASS ${touch ? "native touch" : "mouse"} tap jitter, drag cancellation, ordered rapid taps, immediate nonfatal moves, reset cancellation, and graze-proof holds (${offsets.length} release offsets)`,
       );
       await client?.detach();
     } finally {
       await context.close();
     }
+  }
+}
+
+export async function assertNativeWebKitBurst(
+  browser: Browser,
+  url: string,
+): Promise<void> {
+  if (browser.browserType().name() !== "webkit") return;
+  const context = await browser.newContext({
+    viewport: { width: 440, height: 956 },
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "light",
+  });
+  try {
+    const page = await context.newPage();
+    await page.clock.install({ time: new Date("2026-09-15T12:00:00Z") });
+    await page.goto(url);
+    await waitForReady(page);
+    await page.clock.pauseAt(new Date("2026-09-15T13:00:00Z"));
+    await resetLevel(page);
+    const level = generateLevel(10);
+    const initial = createGameState(level);
+    const burst = (await snapshot(page)).visibleProjectedArrowPositions
+      .filter((point) => simulateMove(level, initial, point.id).kind === "exit")
+      .slice(0, 4);
+    assert.equal(burst.length, 4);
+    const bounds = await page.locator("canvas").boundingBox();
+    assert.ok(bounds);
+    for (const point of burst)
+      await page.touchscreen.tap(bounds.x + point.x, bounds.y + point.y);
+    for (const point of burst) {
+      assert.equal((await snapshot(page)).moving?.arrowId, point.id);
+      await settle(page);
+    }
+    const result = await snapshot(page);
+    assert.ok(burst.every((point) => !result.remainingIds.includes(point.id)));
+    assert.equal(result.lives, level.lives);
+    console.log("PASS WebKit native touch ordered burst (four arrows)");
+  } finally {
+    await context.close();
   }
 }

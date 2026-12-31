@@ -31,6 +31,16 @@ describe("resolvePick", () => {
     expect(resolvePick([candidate("a", 12)], safeOnly())).toEqual(target("a"));
   });
 
+  test("does not simulate a move when there is only one eligible direct hit", () => {
+    const chosen = resolvePick(
+      [candidate("aimed", 0), candidate("nearby", 4)],
+      () => {
+        throw new Error("An unambiguous hit needs no safety simulation");
+      },
+    );
+    expect(chosen).toEqual(target("aimed"));
+  });
+
   test("prefers the safe endpoint of one double arrow", () => {
     const tail = target("double", "tail");
     expect(

@@ -1193,6 +1193,7 @@ export class PuzzleRenderer {
   private nearBatches: TriangleBatch | undefined;
   private farBatches: TriangleBatch | undefined;
   private pickerBatches: PickerBatches | undefined;
+  private pickerDirty = true;
   private cubeMaterial: THREE.MeshStandardMaterial | undefined;
   private edgeMaterial: THREE.LineBasicMaterial | undefined;
   private gridLineMaterial: THREE.LineBasicMaterial | undefined;
@@ -1309,10 +1310,15 @@ export class PuzzleRenderer {
       this.setUnlocked(state.unlocked);
     }
     for (const [id, visual] of this.visuals) {
-      visual.visible = state.remainingIds.includes(id);
-      visual.group.visible = visual.visible;
+      const visible = state.remainingIds.includes(id);
+      if (visible !== visual.visible) this.pickerDirty = true;
+      visual.visible = visible;
+      visual.group.visible = visible;
     }
-    if (render) this.render();
+    if (render) {
+      this.syncPickerBatches();
+      this.render();
+    }
   }
 
   setSelected(
@@ -1598,6 +1604,7 @@ export class PuzzleRenderer {
     this.pointer.y = -((clientY - bounds.top) / bounds.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const direct: MoveTarget[] = [];
+    this.syncPickerBatches();
     const picker = this.pickerBatches;
     if (picker) {
       for (const hit of this.raycaster.intersectObjects(
@@ -1628,6 +1635,12 @@ export class PuzzleRenderer {
       }
     }
 
+    // A direct hit excludes every proximity candidate in resolvePick.
+    // Avoid projecting the rest of a dense cube when the tap is on an arrow.
+    if (direct.length) {
+      return direct.map((target) => ({ target, distancePx: 0 }));
+    }
+
     const pointer = new THREE.Vector3(
       clientX - bounds.left,
       clientY - bounds.top,
@@ -1635,11 +1648,7 @@ export class PuzzleRenderer {
     );
     const nearby: PickCandidate[] = [];
     for (const [arrowId, visual] of this.visuals) {
-      if (
-        direct.some((target) => target.arrowId === arrowId) ||
-        !visual.group.visible ||
-        !this.state.remainingIds.includes(arrowId)
-      )
+      if (!visual.group.visible || !this.state.remainingIds.includes(arrowId))
         continue;
       const endpoints: readonly MoveTarget["endpoint"][] =
         visual.arrow.kind === "double" ? ["head", "tail"] : ["head"];
@@ -1656,7 +1665,7 @@ export class PuzzleRenderer {
       }
     }
     nearby.sort((a, b) => a.distancePx - b.distancePx);
-    return [...direct.map((target) => ({ target, distancePx: 0 })), ...nearby];
+    return nearby;
   }
 
   /** True when the cube face carrying this part turns toward the camera. */
@@ -2142,6 +2151,7 @@ export class PuzzleRenderer {
         });
       }
     }
+    this.syncPickerBatches();
     this.render();
   }
 
@@ -2566,8 +2576,14 @@ export class PuzzleRenderer {
     }
     near.commit();
     far.commit();
+  }
+
+  /** Pick matrices only need rebuilding once geometry has changed and a tap
+   * actually needs them. Camera orbit and selection color do not change them. */
+  private syncPickerBatches(): void {
     const picker = this.pickerBatches;
-    if (!picker) return;
+    if (!picker || !this.pickerDirty) return;
+    this.pickerDirty = false;
     picker.beginFrame();
     for (const visual of this.visuals.values()) {
       if (!visual.visible) continue;
@@ -2672,6 +2688,7 @@ export class PuzzleRenderer {
   }
 
   private createPickerBatches(gridSize: number): void {
+    this.pickerDirty = true;
     if (this.pickerBatches) {
       this.scene.remove(this.pickerBatches.cylinders, this.pickerBatches.heads);
       this.pickerBatches.dispose();
@@ -3517,6 +3534,7 @@ export class PuzzleRenderer {
     path: RibbonSlice,
     movingTail = false,
   ): void {
+    this.pickerDirty = true;
     const split =
       visual.arrow.kind === "double" && !path.gaps?.some(Boolean)
         ? splitExpandedPath(path.points, path.segmentFaces, 0.5)

@@ -18,6 +18,8 @@ export function resolvePick(
   isSafe: (target: MoveTarget) => boolean,
 ): MoveTarget | undefined {
   const direct = candidates.filter((candidate) => candidate.distancePx === 0);
+  if (direct.length === 1) return direct[0]?.target;
+  if (candidates.length === 1) return candidates[0]?.target;
   const ordered = [...candidates].sort(
     (a, b) =>
       a.distancePx - b.distancePx ||

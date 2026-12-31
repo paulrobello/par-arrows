@@ -1,6 +1,6 @@
 export interface PointerInputHandlers<T = string> {
   readonly pick: (x: number, y: number, pointerType: string) => T | undefined;
-  readonly onPress: (target: T | undefined) => void;
+  readonly onPress: (target: T | undefined, committingTap?: boolean) => void;
   readonly onTap: (target: T) => void;
   readonly onOrbit: (deltaX: number, deltaY: number) => void;
   readonly onZoom: (delta: number) => void;
@@ -163,14 +163,14 @@ export class PointerInput<T = string> {
     this.pinchEngaged = false;
     if (active?.id !== event.pointerId) return;
     this.active = undefined;
-    this.handlers.onPress(undefined);
-    if (
-      active.target &&
+    const committingTap =
+      active.target !== undefined &&
       !active.dragging &&
       event.button === 0 &&
       Math.hypot(event.clientX - active.pressX, event.clientY - active.pressY) <
-        active.tapThreshold
-    ) {
+        active.tapThreshold;
+    this.handlers.onPress(undefined, committingTap);
+    if (committingTap && active.target !== undefined) {
       this.handlers.onTap(active.target);
     }
   };

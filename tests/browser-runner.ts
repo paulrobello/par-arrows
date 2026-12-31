@@ -45,7 +45,7 @@ import { assertRotorIntro } from "./rotor-browser";
 import { assertWormholeIntro } from "./wormhole-browser";
 import { assertPwaPrompt } from "./pwa-browser";
 import { assertMechanicsGuide } from "./help-browser";
-import { assertReliableTaps } from "./tap-browser";
+import { assertNativeWebKitBurst, assertReliableTaps } from "./tap-browser";
 import {
   assertFirstRunWalkthrough,
   assertTutorialFlow,
@@ -132,6 +132,7 @@ const WORMHOLE_ONLY_COMPLETE = Symbol("wormhole-only-complete");
 const PWA_ONLY_COMPLETE = Symbol("pwa-only-complete");
 const HELP_ONLY_COMPLETE = Symbol("help-only-complete");
 const CLOUD_ONLY_COMPLETE = Symbol("cloud-only-complete");
+const TAP_ONLY_COMPLETE = Symbol("tap-only-complete");
 const RESIZE_ONLY_COMPLETE = Symbol("resize-only-complete");
 // The full v8 sweep measured 176 s on 2026-09-24, too close to the former
 // 180 s limit for a headed run to pass reliably. Adding the wormhole suite
@@ -1078,6 +1079,11 @@ try {
   await page.goto(url);
   await waitForReady(page);
 
+  if (process.env.TAP_ONLY === "1") {
+    await assertReliableTaps(browser, url, output);
+    await assertNativeWebKitBurst(browser, url);
+    throw TAP_ONLY_COMPLETE;
+  }
   if (process.env.CLOUD_ONLY === "1") {
     await assertCloudSaves(browser, url);
     throw CLOUD_ONLY_COMPLETE;
@@ -1725,6 +1731,7 @@ try {
   await assertTutorialFlow(browser, url, output);
   await assertConsistentMotion(browser, url, output);
   await assertReliableTaps(browser, url, output);
+  await assertNativeWebKitBurst(browser, url);
   await assertWidePickTargets(browser, url);
   await assertSeamFills(browser, url, output);
   await assertResizeTracking(browser, url, output);
@@ -1770,6 +1777,7 @@ try {
     error !== PWA_ONLY_COMPLETE &&
     error !== HELP_ONLY_COMPLETE &&
     error !== CLOUD_ONLY_COMPLETE &&
+    error !== TAP_ONLY_COMPLETE &&
     error !== RESIZE_ONLY_COMPLETE &&
     error !== CONTEXT_ONLY_COMPLETE &&
     error !== TUTORIAL_ONLY_COMPLETE

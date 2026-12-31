@@ -255,6 +255,8 @@ export class PickerBatches {
     this.heads.count = this.headCount;
     this.cylinders.instanceMatrix.needsUpdate = true;
     this.heads.instanceMatrix.needsUpdate = true;
+    this.cylinders.boundingSphere = null;
+    this.heads.boundingSphere = null;
   }
 
   dispose(): void {

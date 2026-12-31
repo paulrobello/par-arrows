@@ -118,7 +118,7 @@ const HINT_FLASH_HALF_PULSE = 400;
 const TUTORIAL_NUDGE_MS = 450;
 const LIFE_LOST_FLASH_MS = 900;
 const GAME_OVER_DELAY_MS = 2000;
-/** A detected life-losing move holds this beat before its travel starts. */
+/** Only a fatal collision retains its deliberate anticipation beat. */
 const DOOMED_ANTICIPATION_MS = 240;
 const MOUSE_PICK_MARGIN_PX = 6;
 const TOUCH_PICK_MARGIN_PX = 44;
@@ -196,7 +196,7 @@ export class ParArrowsApp {
   private tutorialFocusTarget: MoveTarget | undefined;
   private tutorialFocusMs = 0;
   private lifeLostFlashMs = 0;
-  private pendingTap: MoveTarget | undefined;
+  private readonly pendingTaps: MoveTarget[] = [];
   private celebration: Celebration | undefined;
   private hint: Hint | undefined;
   private undo: UndoSnapshot | null = null;
@@ -353,25 +353,52 @@ export class ParArrowsApp {
         this.loading || this.loadingError
           ? undefined
           : this.resolvePick(x, y, pointerType),
-      onPress: (id) => {
+      onPress: (id, committingTap) => {
         this.cancelHint();
         if (this.deletion && this.deletion.phase !== "selecting") return;
-        this.renderer.setSelected(
+        // A confirmed tap clears its highlight in the launch render. Avoid
+        // drawing the entire unchanged cube again before starting the move.
+        if (committingTap && !this.deletion) return;
+        const target =
           this.motion ||
-            id === undefined ||
-            (!this.deletion && !this.gateAllows(id))
+          this.undoBuying ||
+          id === undefined ||
+          (!this.deletion && !this.gateAllows(id))
             ? undefined
-            : id,
-          true,
-          this.deletion !== undefined,
-        );
+            : id;
+        if (
+          target === undefined &&
+          this.renderer.selectedArrowId() === undefined
+        )
+          return;
+        this.renderer.setSelected(target, true, this.deletion !== undefined);
       },
       onTap: (id) => {
-        // One tap during a running move buffers instead of dropping, so quick
-        // play never loses input to the one-attempt-at-a-time lock.
         if (this.motion?.phase === "rewind" || this.undoBuying) return;
-        if (this.motion) this.pendingTap = id;
-        else this.attempt(id);
+        if (this.motion) {
+          // Queue distinct targets in tap order; legality is evaluated against
+          // the settled board when each target's turn actually arrives.
+          if (
+            this.state.status === "playing" &&
+            this.state.remainingIds.includes(id.arrowId) &&
+            !this.pendingTaps.some(
+              (target) =>
+                target.arrowId === id.arrowId &&
+                target.endpoint === id.endpoint,
+            )
+          ) {
+            this.pendingTaps.push(id);
+          }
+        } else {
+          this.attempt(id);
+          if (
+            !this.motion &&
+            !this.deletion &&
+            this.renderer.selectedArrowId() !== undefined
+          ) {
+            this.renderer.setSelected(undefined);
+          }
+        }
       },
       onOrbit: (x, y) => {
         this.cancelHint();
@@ -603,6 +630,7 @@ export class ParArrowsApp {
             elapsed: Math.round(this.motion.elapsed),
             duration: this.motion.duration,
             anticipation: this.motion.anticipation,
+            speed: this.motionSpeed(),
           }
         : null,
       heldCollision: this.heldCollision
@@ -755,7 +783,7 @@ export class ParArrowsApp {
     this.unlockedLevelId = 1;
     this.motion = undefined;
     this.setHeldCollision(undefined);
-    this.pendingTap = undefined;
+    this.pendingTaps.length = 0;
     this.tutorialNudgeMs = 0;
     this.lifeLostFlashMs = 0;
     this.clearLifeLostFlash();
@@ -840,7 +868,10 @@ export class ParArrowsApp {
       if (progress === 1) this.tutorialFocusMs = 0;
     }
     if (this.motion) {
-      this.motion.elapsed += delta;
+      // Catch up with fast players without changing the serial game rules.
+      // Keep stops, collisions, falls, guided lessons and key flights at
+      // their normal presentation speed.
+      this.motion.elapsed += delta * this.motionSpeed();
       // The anticipation beat holds the arrow still before a doomed move's
       // travel begins, so the slowdown reads as starting before the arrow.
       const travel = Math.max(
@@ -893,6 +924,16 @@ export class ParArrowsApp {
     if (this.renderer.hasKeyFlights()) {
       this.renderer.advanceFlights(delta);
     }
+  }
+
+  private motionSpeed(): number {
+    return this.pendingTaps.length > 0 &&
+      this.motion?.phase === "move" &&
+      this.motion.result.kind === "exit" &&
+      !this.tutorialRunner &&
+      !this.renderer.hasKeyFlights()
+      ? 2.5
+      : 1;
   }
 
   /** The share of a fall's travel at which its head reaches the hole. */
@@ -985,10 +1026,7 @@ export class ParArrowsApp {
       elapsed: 0,
       impactShown: false,
       anticipation:
-        result.kind === "blocked" &&
-        !(phase === "impact"
-          ? this.shouldReduceMotion()
-          : this.settings.reducedMotion)
+        phase === "impact" && !this.shouldReduceMotion()
           ? DOOMED_ANTICIPATION_MS
           : 0,
       duration: arrowMotionDuration(
@@ -1026,7 +1064,7 @@ export class ParArrowsApp {
     }
     this.displayedState = this.state;
     if (motion?.phase === "rewind") {
-      this.pendingTap = undefined;
+      this.pendingTaps.length = 0;
       this.requireElement("undo-status").textContent =
         `Last move restored. ${UNDO_COST} coins spent.`;
       this.renderUi();
@@ -1052,9 +1090,16 @@ export class ParArrowsApp {
       this.startCelebration();
     }
     this.renderUi();
-    const pendingTap = this.pendingTap;
-    this.pendingTap = undefined;
-    if (pendingTap) this.attempt(pendingTap);
+    if (this.state.status !== "playing") {
+      this.pendingTaps.length = 0;
+      return;
+    }
+    while (this.pendingTaps.length && !this.motion) {
+      const target = this.pendingTaps.shift();
+      if (target && this.state.remainingIds.includes(target.arrowId)) {
+        this.attempt(target);
+      }
+    }
   }
 
   /** Records that a scripted intro level's walkthrough has been completed. */
@@ -1174,7 +1219,7 @@ export class ParArrowsApp {
         this.campaignEpoch++;
         this.loadRequest++;
         this.requestedLevelId = level.id;
-        this.pendingTap = undefined;
+        this.pendingTaps.length = 0;
         this.tutorialMove = undefined;
         this.cancelHint();
         this.clearLifeLostFlash();
@@ -1215,7 +1260,7 @@ export class ParArrowsApp {
     this.motion = undefined;
     this.setHeldCollision(undefined);
     this.undo = null;
-    this.pendingTap = undefined;
+    this.pendingTaps.length = 0;
     this.tutorialNudgeMs = 0;
     this.lifeLostFlashMs = 0;
     this.clearLifeLostFlash();
@@ -1699,7 +1744,7 @@ export class ParArrowsApp {
   private beginDelete(): void {
     if (this.deletion || this.deleteUnavailable() !== undefined) return;
     this.cancelHint();
-    this.pendingTap = undefined;
+    this.pendingTaps.length = 0;
     this.renderer.snapKeyFlights();
     this.deletion = { id: crypto.randomUUID(), phase: "selecting" };
     this.deleteMessage = "";
@@ -1861,7 +1906,7 @@ export class ParArrowsApp {
     const epoch = this.campaignEpoch;
     const request = this.loadRequest;
     this.cancelHint();
-    this.pendingTap = undefined;
+    this.pendingTaps.length = 0;
     this.undoBuying = true;
     this.requireElement("undo-status").textContent = "Restoring the last move…";
     this.renderUi();
@@ -2259,10 +2304,10 @@ export class ParArrowsApp {
 
   private settleMotion(): void {
     this.setHeldCollision(undefined);
+    this.pendingTaps.length = 0;
     if (!this.motion) return;
     const arrowId = this.motion.result.arrowId;
     this.motion = undefined;
-    this.pendingTap = undefined;
     this.renderer.updateState(this.state);
     this.renderer.settle(arrowId);
     this.displayedState = this.state;
