@@ -35,6 +35,9 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build site
+        env:
+          VITE_GAME_SAVES_ORIGIN: ${{ vars.GAME_SAVES_ORIGIN }}
+          VITE_GAME_SAVES_DB: ${{ vars.GAME_SAVES_DB }}
         run: make build
 
       - name: Upload Pages artifact

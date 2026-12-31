@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",
+    "@paulrobello/game-saves": "git+https://github.com/paulrobello/par-game-saves.git#8547126fa381a00ec72257114fddaa354ea28fcc",
     "three": "0.186.0"
   },
   "devDependencies": {

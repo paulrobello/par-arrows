@@ -701,8 +701,11 @@ input:focus-visible {
   position: absolute;
   z-index: 4;
   right: 1.4rem;
-  bottom: 5.3rem;
+  bottom: 6.2rem;
   width: min(17rem, calc(100vw - 2.8rem));
+  max-height: calc(100% - 7rem - env(safe-area-inset-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.9rem;
   border-radius: 1rem;
   background: var(--panel-background-solid);
@@ -732,6 +735,81 @@ input:focus-visible {
   margin: 0.75rem 0 0;
   color: var(--muted-text);
   line-height: 1.45;
+}
+
+.cloud-panel {
+  margin: 0.9rem 0 0;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--divider);
+}
+.cloud-panel h3 {
+  margin: 0;
+  font-size: 0.82rem;
+  letter-spacing: -0.02em;
+}
+.cloud-panel p {
+  margin-top: 0.45rem;
+}
+.cloud-account {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--quiet-text);
+  font-size: 0.67rem;
+  overflow-wrap: anywhere;
+}
+.cloud-status {
+  color: var(--muted-text);
+}
+.cloud-compare {
+  margin-top: 0.7rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--divider);
+  border-radius: 0.55rem;
+  background: var(--panel-background-muted);
+}
+.cloud-compare p {
+  margin: 0;
+  color: var(--page-text);
+  font-size: 0.7rem;
+}
+.cloud-compare :where(p) + p {
+  margin-top: 0.45rem;
+}
+.cloud-compare small {
+  display: block;
+  margin-top: 0.12rem;
+  color: var(--quiet-text);
+  font-size: 0.63rem;
+}
+.cloud-panel .buttons {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+.cloud-panel button {
+  margin-top: 0;
+  padding: 0.48rem 0.55rem;
+  font-size: 0.7rem;
+  min-height: 2.5rem;
+}
+.cloud-panel button.secondary {
+  border: 1px solid var(--divider);
+  background: var(--accent-soft);
+  color: var(--page-text);
+}
+.cloud-panel button.danger {
+  background: var(--warning-text);
+  color: var(--accent-on);
+}
+.cloud-panel details {
+  margin-top: 0.75rem;
+  color: var(--muted-text);
+  font-size: 0.7rem;
+}
+.cloud-panel summary {
+  cursor: pointer;
+  color: var(--page-text);
+  font-weight: 800;
 }
 
 .install-dialog {
@@ -886,8 +964,12 @@ input:focus-visible {
   .gesture-help {
     bottom: 8.2rem;
   }
+  .settings-panel {
+    bottom: 8.2rem;
+    max-height: calc(100% - 9rem - env(safe-area-inset-top));
+  }
   .tutorial-card {
-    bottom: 10rem;
+    bottom: 10.4rem;
   }
   .storage-note {
     bottom: 9.4rem;
@@ -902,9 +984,9 @@ input:focus-visible {
   }
 }
 
-@media (min-width: 641px) and (max-width: 1100px) {
+@media (min-width: 641px) and (max-width: 1200px) {
   .gesture-help {
-    bottom: 5.2rem;
+    bottom: 6.2rem;
   }
 }
 

@@ -57,6 +57,16 @@ export interface CampaignSave {
   readonly tutorialStep?: number;
 }
 
+/** The complete campaign row exchanged with the optional cloud-save adapter. */
+export interface CloudCampaign extends CampaignSave {
+  readonly economy: Economy;
+  readonly contentVersion: typeof CONTENT_VERSION;
+  readonly generatorVersion: typeof GENERATOR_VERSION;
+  readonly seed: string;
+  readonly layout: string;
+  readonly undo: UndoSnapshot | null;
+}
+
 export interface LoadedCampaign extends CampaignSave {
   readonly undo: UndoSnapshot | null;
   /** Undefined means a malformed wallet was preserved and purchases are blocked. */
@@ -639,6 +649,86 @@ function readUndo(
   } catch {
     return null;
   }
+}
+
+export function hasCloudCampaignShape(value: unknown): value is CloudCampaign {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Partial<CloudCampaign>;
+  return (
+    consistentMetadata(row) &&
+    typeof row.layout === "string" &&
+    typeof row.seed === "string" &&
+    row.contentVersion === CONTENT_VERSION &&
+    row.generatorVersion === GENERATOR_VERSION &&
+    !!row.state &&
+    typeof row.state === "object" &&
+    !Array.isArray(row.state) &&
+    typeof row.tutorialComplete === "boolean" &&
+    isEconomy(row.economy) &&
+    (row.undo === null ||
+      (typeof row.undo === "object" && !Array.isArray(row.undo))) &&
+    (row.tutorialStep === undefined ||
+      (Number.isSafeInteger(row.tutorialStep) &&
+        row.tutorialStep >= 0 &&
+        row.tutorialStep <= 100))
+  );
+}
+
+/** Read the authoritative persisted campaign row for cloud synchronization. */
+export function readCloudCampaign(): CloudCampaign {
+  const raw = getStore()?.getItem(STORAGE_KEY);
+  if (!raw) throw new Error("Campaign save is missing");
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(raw);
+  } catch {
+    throw new Error("Campaign save is malformed");
+  }
+  if (!hasCloudCampaignShape(decoded))
+    throw new Error("Campaign save is malformed");
+  return decoded;
+}
+
+/** Validate a cloud row against the exact current level without generating content. */
+export function validCloudCampaign(
+  value: unknown,
+  level: LevelDefinition,
+): value is CloudCampaign {
+  try {
+    if (!hasCloudCampaignShape(value)) return false;
+    if (
+      value.currentLevelId !== level.id ||
+      value.layout !== layoutFingerprint(level) ||
+      value.seed !== seedForLevel(level.id) ||
+      !isState(value.state, level)
+    )
+      return false;
+    return value.undo === null || !!readUndo(value.undo, level, value.state);
+  } catch {
+    return false;
+  }
+}
+
+/** Replace the local row only when the caller still owns the expected revision. */
+export function replaceCloudCampaign(
+  value: CloudCampaign,
+  expected: string,
+  valid: () => boolean,
+): Promise<boolean> {
+  return campaignWrite(() => {
+    try {
+      if (!valid()) return false;
+      const store = getStore();
+      if (!store) return false;
+      const previous = store.getItem(STORAGE_KEY);
+      if (previous !== expected) return false;
+      store.setItem("par-arrows:campaign:recovery:v1", previous);
+      store.setItem(STORAGE_KEY, JSON.stringify(value));
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 function sameAttempt(

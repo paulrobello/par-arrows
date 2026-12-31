@@ -99,7 +99,13 @@ PWA installation is supported where the browser provides it. A production instal
 
 The [icon suite](docs/icons.md) includes browser favicons, Apple touch artwork, and standard/maskable PWA icons. Run `make icons` to regenerate them from the checked-in SVG sources.
 
-Use one active play session. Multi-tab save conflicts, physical-device performance, and installed-app save transfer still need qualification.
+## Cloud saves
+
+Play as a guest to keep your campaign in this browser. To sync, open **Settings**, choose **Sign in with Google**, then confirm which campaign to use. Sign in with the same account on your other device and choose **Load cloud save**. The current cube, unlocked cubes, lives, moves, coins, first-clear rewards, and Undo travel together. Appearance, install prompts, and which tutorials you have seen stay on each device.
+
+Play in one active tab. After you link a save, the game syncs changes during play and checks again on return or reconnect. If both devices changed, compare the campaigns before choosing one. Choosing a copy replaces the other campaign, including its coin balance. Use **Load cloud save** to preview the latest copy or **Save history** to restore an earlier one. Signing out keeps both copies unless you separately confirm deletion of the cloud save and history.
+
+The Pages build uses public repository variables `GAME_SAVES_ORIGIN` and `GAME_SAVES_DB`. Local builds without both `VITE_GAME_SAVES_ORIGIN` and `VITE_GAME_SAVES_DB` omit the controls. Level previews always skip cloud saves. Run `CLOUD_ONLY=1 make browser-test` for the isolated two-device test with simulated accounts and storage.
 
 ## Structure
 
@@ -109,4 +115,4 @@ The [supplied reference images](docs/references/README.md) are preserved as visu
 
 ## Scope
 
-Level 11 is an authored 4 × 4 cube with six short arrows, one on each face, and five lives. Its front-west/left-east yellow edge is a whole physical seam and works in both directions: two safe moves wrap across it, while the other four arrows exit through ordinary edges. A new head crossing an ordinary edge exits, while an existing arrow body can still unwrap across ordinary seams. Cube 15 introduces overlapping tails on a small authored cube. Levels 12–14 are generated under the v10 generator like every other generated level; pairs and trios enter generated layouts at level 16. Their edge-count distribution keeps zero edges at 25%, with the remaining weights shifting toward 15% one edge, 30% two, and 30% three by level 100. Edge selection uses a separate seeded stream, so generation retries keep the same seams, and the solver validates each generated layout before play. The authored levels 11 and 15 are exempt from random edge-count selection and generated density. Non-cube content, undo, accounts, cloud saves, and custom audio remain deferred. Coin-purchased hints, dark theme, and completion confetti remain available.
+Level 11 is an authored 4 × 4 cube with two short arrows and five lives. Both arrows can exit safely across its front-west/left-east yellow seam. A new head crossing an ordinary edge exits, while an existing arrow body can still unwrap across ordinary seams. Cube 15 introduces overlapping tails on a small authored cube. Levels 12–14 are generated under the v11 generator like every other generated level; pairs and trios enter generated layouts at level 16. Their edge-count distribution keeps zero edges at 25%, with the remaining weights shifting toward 15% one edge, 30% two, and 30% three by level 100. Edge selection uses a separate seeded stream, so generation retries keep the same seams, and the solver validates each generated layout before play. The authored levels 11 and 15 are exempt from random edge-count selection and generated density. Non-cube content and custom audio remain deferred. Coin-purchased hints, dark theme, and completion confetti remain available.

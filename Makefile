@@ -61,6 +61,8 @@ dev-stop:
 dev-restart: dev-stop
 	@$(MAKE) dev
 
+browser-test: export VITE_GAME_SAVES_ORIGIN := https://saves.example.test
+browser-test: export VITE_GAME_SAVES_DB := par_arrows_test
 browser-test: build
 	bun run browser:test
 

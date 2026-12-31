@@ -1,5 +1,6 @@
 import "@fontsource-variable/manrope";
 
+import { type CloudControls, setupCloud } from "./cloud";
 import { LEVEL_ONE, WRAP_INTRO_LEVEL } from "./content/intro";
 import { LevelLoader } from "./content/level-loader";
 import { DIRECTIONAL_INTRO_LEVEL } from "./content/directional-intro";
@@ -178,6 +179,8 @@ export class ParArrowsApp {
   private economy: Economy | undefined = emptyEconomy();
   private savingAvailable = true;
   private campaignEpoch = 0;
+  private cloud: CloudControls | undefined;
+  private pendingSaves = 0;
   private tutorialComplete = false;
   private settings: PlayerSettings = loadSettings();
   private motion: Motion | undefined;
@@ -266,6 +269,7 @@ export class ParArrowsApp {
           <label><input id="reduced-motion" type="checkbox" /> Reduce movement</label>
           <label>Theme<select id="theme-select"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
           <button id="install-help-button" type="button">How to install</button>
+          <section id="cloud-saves" hidden></section>
           <div class="mechanics-help">
             <h3>How mechanics work</h3>
             <ul id="mechanics-list"></ul>
@@ -421,6 +425,7 @@ export class ParArrowsApp {
 
   dispose(): void {
     this.disposed = true;
+    this.cloud?.dispose();
     this.setHeldCollision(undefined);
     this.deletion = undefined;
     this.deletePlanner.cancel();
@@ -741,7 +746,7 @@ export class ParArrowsApp {
     this.undo = null;
     this.economy = emptyEconomy();
     this.savingAvailable = true;
-    void resetCampaign();
+    const resetting = resetCampaign();
     this.level = LEVEL_ONE;
     this.state = createGameState(LEVEL_ONE);
     this.displayedState = this.state;
@@ -760,6 +765,14 @@ export class ParArrowsApp {
     this.loadingError = undefined;
     this.renderer.setLevel(LEVEL_ONE, this.state);
     this.renderUi();
+    if (this.cloud?.connected()) {
+      const epoch = this.campaignEpoch;
+      void resetting.then(async () => {
+        if (this.disposed || epoch !== this.campaignEpoch) return;
+        await this.persist();
+        this.cloud?.saved(true);
+      });
+    }
   }
 
   private readonly tick = (timestamp: number): void => {
@@ -1139,19 +1152,52 @@ export class ParArrowsApp {
       this.message.textContent =
         "Saved progress was unavailable, so this puzzle started fresh.";
     }
-    if (saved.value) {
-      this.level = saved.value.level;
-      this.state = saved.value.state;
-      this.displayedState = this.state;
-      this.unlockedLevelId = saved.value.unlockedLevelId;
-      this.tutorialComplete = saved.value.tutorialComplete;
-      this.economy = saved.value.economy;
-      this.undo = saved.value.undo;
-      this.restoreTutorial(saved.value.tutorialStep);
-    }
+    if (saved.value) this.useCampaign(saved.value);
     // Persist migration even for a legacy save whose tutorial was incomplete.
     await this.persist();
     if (this.disposed || request !== this.loadRequest) return;
+    this.showCampaign();
+    this.cloud ??= setupCloud(this.requireElement("cloud-saves"), {
+      current: () => this.level,
+      load: (id) => this.loader.load(id),
+      idle: () =>
+        !this.disposed &&
+        !this.loading &&
+        !this.loadingError &&
+        !this.pendingSaves &&
+        !this.motion &&
+        !this.undoBuying &&
+        !this.deletion &&
+        !this.hint?.delivering &&
+        this.savingAvailable,
+      restore: (save, level) => {
+        this.campaignEpoch++;
+        this.loadRequest++;
+        this.requestedLevelId = level.id;
+        this.pendingTap = undefined;
+        this.tutorialMove = undefined;
+        this.cancelHint();
+        this.clearLifeLostFlash();
+        this.clearCelebration();
+        this.useCampaign({ ...save, level });
+        this.showCampaign();
+        this.renderMechanicsHelp();
+      },
+    });
+  }
+
+  private useCampaign(saved: LoadedCampaign): void {
+    this.level = saved.level;
+    this.state = saved.state;
+    this.displayedState = this.state;
+    this.unlockedLevelId = saved.unlockedLevelId;
+    this.tutorialComplete = saved.tutorialComplete;
+    this.economy = saved.economy;
+    this.undo = saved.undo;
+    this.restoreTutorial(saved.tutorialStep);
+  }
+
+  private showCampaign(): void {
     this.renderer.setLevel(this.level, this.state);
     const collision = fatalCollisionForUndo(this.level, this.state, this.undo);
     if (collision)
@@ -1219,11 +1265,13 @@ export class ParArrowsApp {
     if (this.preview.active) return;
     const epoch = this.campaignEpoch;
     const value = this.campaignSave();
+    this.pendingSaves++;
     const stored = await commitCampaign(value, {
       level: this.level,
       captureUndo,
       valid: () => !this.disposed && epoch === this.campaignEpoch,
     });
+    this.pendingSaves--;
     if (this.disposed || epoch !== this.campaignEpoch) return;
     this.savingAvailable = stored.saved;
     // A later queued purchase may have committed before this continuation.
@@ -1231,6 +1279,7 @@ export class ParArrowsApp {
       this.economy = campaignEconomy();
       if (this.state === value.state)
         this.undo = campaignUndo(this.level, value);
+      this.cloud?.saved();
     } else {
       this.message.textContent =
         "Progress cannot be saved in this browser session.";
@@ -1463,6 +1512,7 @@ export class ParArrowsApp {
       const panel = this.requireElement("settings-panel");
       panel.hidden = !panel.hidden;
       this.settingsButton.setAttribute("aria-expanded", String(!panel.hidden));
+      this.cloud?.toggle(!panel.hidden);
       if (!panel.hidden) this.renderMechanicsHelp();
     });
     const mechanicsDialog = this.requireElement(
@@ -1763,7 +1813,10 @@ export class ParArrowsApp {
       this.deleteMessage = `${this.deleteUnavailable() ?? "Removal unavailable; choose another arrow or reload"}. No coins spent.`;
     }
     this.renderUi();
-    if (result.saved) this.stage.focus({ preventScroll: true });
+    if (result.saved) {
+      this.cloud?.saved();
+      this.stage.focus({ preventScroll: true });
+    }
   }
 
   private restoreTutorial(step: number | undefined): void {
@@ -1875,6 +1928,7 @@ export class ParArrowsApp {
     }
     this.renderUi();
     if (result.saved) {
+      this.cloud?.saved();
       this.stage.tabIndex = -1;
       this.stage.focus({ preventScroll: true });
     }
@@ -1970,6 +2024,7 @@ export class ParArrowsApp {
         this.renderUi();
       },
     }).then((result) => {
+      if (result.saved) this.cloud?.saved();
       if (this.disposed || this.hint !== hint) return;
       if (result.saved) return;
       if (result.economy) this.economy = campaignEconomy();
