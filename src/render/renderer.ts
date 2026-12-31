@@ -226,17 +226,23 @@ export function spotTurnAngle(kind: DirectionalSpotDefinition["kind"]): number {
   return kind === "rotor" ? -Math.PI / 2 : Math.PI;
 }
 
+interface ArrowDimensions {
+  readonly ribbonWidth: number;
+  readonly headWidth: number;
+  readonly headLength: number;
+}
+
 export function arrowDimensions(
   gridSize: number,
   arrowScale = 1,
-): {
-  readonly ribbonWidth: number;
-  readonly headLength: number;
-} {
-  const displayPitch = (2 / gridSize) * arrowScale;
+): ArrowDimensions {
+  const cellSize = 2 / gridSize;
+  const displayPitch = cellSize * arrowScale;
   return {
-    ribbonWidth: displayPitch * 0.15 * 1.2,
-    headLength: displayPitch * 0.35,
+    ribbonWidth: displayPitch * 0.14,
+    headWidth: displayPitch * 0.46,
+    // Opposing heads in adjacent cells need a gap even on scaled-up arrows.
+    headLength: Math.min(displayPitch * 0.42, cellSize * 0.48),
   };
 }
 
@@ -263,7 +269,7 @@ interface ArrowHeadVisual {
   visible: boolean;
 }
 
-interface ArrowVisual {
+interface ArrowVisual extends ArrowDimensions {
   readonly arrow: ArrowDefinition;
   readonly group: THREE.Group;
   readonly segments: readonly SegmentVisual[];
@@ -281,8 +287,6 @@ interface ArrowVisual {
   path: ExpandedPath;
   /** Cell-key fingerprint of the settled path currently laid out. */
   settledKey: string;
-  readonly ribbonWidth: number;
-  readonly headLength: number;
 }
 
 export interface ProjectedArrow {
@@ -3428,7 +3432,6 @@ export class PuzzleRenderer {
     arrowScale = 1,
   ): ArrowVisual {
     const group = new THREE.Group();
-    const { ribbonWidth, headLength } = arrowDimensions(gridSize, arrowScale);
     const failureMaterial = new THREE.MeshBasicMaterial({
       color: this.palette.failed,
       wireframe: true,
@@ -3500,8 +3503,7 @@ export class PuzzleRenderer {
       visible: true,
       path: expanded,
       settledKey: arrow.path.map(cellKey).join("|"),
-      ribbonWidth,
-      headLength,
+      ...arrowDimensions(gridSize, arrowScale),
     };
     this.updatePathVisual(visual, {
       ...expanded,
@@ -3599,7 +3601,7 @@ export class PuzzleRenderer {
         .clone()
         .cross(heading)
         .normalize()
-        .multiplyScalar(visual.ribbonWidth * 0.8);
+        .multiplyScalar(visual.headWidth / 2);
       const base = headPoint.clone().addScaledVector(normal, 0.005 + lift);
       const vertices = new Float32Array([
         base.x - side.x,

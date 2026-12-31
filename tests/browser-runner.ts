@@ -668,7 +668,7 @@ async function assertArrowheadPicking(
   camera.position.fromArray(current.camera.position);
   camera.quaternion.fromArray(current.camera.orientation);
   camera.updateMatrixWorld();
-  const { ribbonWidth, headLength } = arrowDimensions(
+  const { headWidth, headLength } = arrowDimensions(
     level.gridSize,
     level.arrowScale,
   );
@@ -691,7 +691,7 @@ async function assertArrowheadPicking(
       const projected = base
         .clone()
         .addScaledVector(direction, headLength * along)
-        .addScaledVector(side, ribbonWidth * 0.8 * across * (1 - along))
+        .addScaledVector(side, (headWidth / 2) * across * (1 - along))
         .project(camera);
       return {
         x: bounds.x + ((projected.x + 1) * bounds.width) / 2,
