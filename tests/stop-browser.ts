@@ -231,6 +231,12 @@ async function assertParkedCampaignSave(
     await clickArrow(page, PARKER);
     assert.deepEqual((await state(page)).parkedOffsets, { [PARKER]: 1 });
 
+    await page.waitForFunction(
+      (id) =>
+        JSON.parse(localStorage.getItem("par-arrows:campaign:v1") ?? "{}").state
+          ?.offsets?.[id] === 1,
+      PARKER,
+    );
     await page.reload();
     await waitForReady(page);
     const restored = await state(page);

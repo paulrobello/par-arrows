@@ -181,10 +181,10 @@ export async function assertFirstRunWalkthrough(
     settings?.includes("[1]") ?? false,
     "Winning level 1 must record the walkthrough as seen",
   );
-  const campaign = await storageValue(page, CAMPAIGN_KEY);
-  assert.ok(
-    campaign?.includes('"tutorialComplete":true') ?? false,
-    "Winning level 1 must complete the campaign tutorial flag",
+  await page.waitForFunction(
+    (key) =>
+      JSON.parse(localStorage.getItem(key) ?? "{}").tutorialComplete === true,
+    CAMPAIGN_KEY,
   );
   await page.screenshot({ path: `${output}/tutorial-complete.png` });
 

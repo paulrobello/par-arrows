@@ -384,6 +384,8 @@ async function assertVisibleArrows(page: Page, levelId: number): Promise<void> {
     probe.height = source.height;
     const context = probe.getContext("2d");
     if (!context) return 0;
+    // The asynchronous campaign save can outlive WebGL's drawing buffer.
+    window.__PAR_ARROWS_TEST__?.render();
     context.drawImage(source, 0, 0);
     const pixels = context.getImageData(0, 0, probe.width, probe.height).data;
     const darkTheme = document.documentElement.dataset.theme === "dark";
@@ -1457,7 +1459,9 @@ try {
   );
   assert.equal(await page.locator(".confetti-piece").count(), 0);
   assert.equal(await page.locator(".state-card.is-won").count(), 0);
-  await page.getByRole("button", { name: "Retry cube", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Restart · Free", exact: true })
+    .click();
   assert.equal((await snapshot(page)).lives, failureLevel.lives);
   assert.deepEqual((await snapshot(page)).failedIds, []);
   console.log("PASS zero-life failure and full-budget retry");

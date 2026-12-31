@@ -767,6 +767,7 @@ async function assertRegionPark(browser: Browser, url: string): Promise<void> {
         traverser: string;
         circle: string;
         spotKey: string;
+        pending: string[];
         before: string;
         after: string;
         rest: string[];
@@ -817,12 +818,17 @@ async function assertRegionPark(browser: Browser, url: string): Promise<void> {
       }
       const after = headingOf(current);
       if (!resumed || !before || !after || before === after) continue;
+      const covered = new Set(path.map(cellKey));
       found = {
         levelId: candidate,
         level,
         traverser: arrow.id,
         circle,
         spotKey,
+        pending: (level.directionals ?? [])
+          .filter((spot) => spot.kind === "flip" || spot.kind === "rotor")
+          .map((spot) => cellKey(spot.cell))
+          .filter((key) => covered.has(key)),
         before,
         after,
         rest,
@@ -866,7 +872,11 @@ async function assertRegionPark(browser: Browser, url: string): Promise<void> {
       circle,
       "The traverser parks on the region circle",
     );
-    assert.deepEqual(current.pendingFlips, [spotKey], "The flip is pending");
+    assert.deepEqual(
+      current.pendingFlips,
+      found.pending,
+      "Every covered spot is pending",
+    );
     assert.equal(spotOf(current)?.current, before);
     assert.equal(current.lives, level.lives);
 
@@ -882,8 +892,8 @@ async function assertRegionPark(browser: Browser, url: string): Promise<void> {
     );
     assert.deepEqual(
       current.pendingFlips,
-      [spotKey],
-      "The pending flip survives a reload",
+      found.pending,
+      "All pending spots survive a reload",
     );
     assert.equal(spotOf(current)?.current, before);
 

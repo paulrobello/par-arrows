@@ -17,6 +17,7 @@ import { gameStateKey } from "../src/core/undo";
 import { solveLevelTargets } from "../src/core/validation";
 import {
   activate,
+  CAMPAIGN_KEY,
   campaignRow,
   dispatchPowerup,
   openCampaign,
@@ -290,7 +291,11 @@ async function failureAndRestart(
     );
     await activate(page, target.arrowId, target.endpoint);
     await page.locator("#state-button").click();
-    assert.equal((await savedRow(page)).state.lives, level.lives);
+    await page.waitForFunction(
+      ({ key, lives }) =>
+        JSON.parse(localStorage.getItem(key) ?? "{}").state?.lives === lives,
+      { key: CAMPAIGN_KEY, lives: level.lives },
+    );
     assert.equal((await view(page)).heldCollision, null);
     assert.equal((await view(page)).coins, 180, "Restart stays free");
   } finally {
